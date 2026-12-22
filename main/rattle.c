@@ -9,6 +9,7 @@
 #define RELEASE     (4 * MS)      /* ... and out over its last 4 ms */
 #define GLIDE       (6 * MS)      /* the pitch starts high and settles */
 #define SOFT        0.24f         /* up to here a knock is the gentle one, harder only adds a little */
+#define PITCH_RISE  0.5f
 #define CROWD       16000.0f      /* how soon new knocks give way to ringing ones */
 #define CROWDED     9000.0f       /* ringing beyond this also cuts new knocks short */
 #define KNEE        25000.0f      /* soft limiter: linear below, */
@@ -111,9 +112,10 @@ void rattle_knock(rattle_t *r, float strength, float energy, uint8_t sides)
     float level = 2500.0f + 22000.0f * (loud < SOFT ? loud : SOFT);
     level += loud > SOFT ? 19000.0f * (loud - SOFT) : 0.0f;
 
-    /* d20 lowest, d4 highest; 420..900 Hz with the variation. */
+    /* d20 lowest, d4 highest. Hard shaking lifts the pitch by up to PITCH_RISE;
+     * squared, so that easy shaking stays low. */
     int small = sides < 20 ? 20 - sides : 0;
-    float hz = (500.0f + 8.0f * small) * vary(r, 0.15f);
+    float hz = (500.0f + 8.0f * small) * (1.0f + PITCH_RISE * energy * energy) * vary(r, 0.15f);
     float amp = level * vary(r, 0.15f);
     int len = (int)((30.0f + 55.0f * noisy) * vary(r, 0.1f) * MS);
     len = len < 30 * MS ? 30 * MS : len;

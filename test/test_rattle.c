@@ -156,7 +156,7 @@ static void test_dynamics(void)
     printf("gentle/hard knock: centroid %.0f/%.0f Hz, rms %.0f/%.0f, peak %+.1f dB\n",
            c0, c1, r0, r1, 20 * log10(p1 / p0));
     assert(p1 >= 2.5 * p0 && p1 <= 3.5 * p0);
-    assert(c1 > c0 && c1 >= 1.08 * c0 && c1 <= 1.4 * c0);
+    assert(c1 > c0 && c1 >= 1.3 * c0 && c1 <= 1.7 * c0);
     assert(ring(0.9f, 0.9f) <= ring(0.26f, 0.2f) + MS(1));
     measure(0.2f, 0.5f, 6, &c0, &r0, &p0);
     measure(0.9f, 0.5f, 6, &c1, &r1, &p1);
