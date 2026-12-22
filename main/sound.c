@@ -56,7 +56,7 @@ void sound_init(uint32_t seed)
 void sound_hit(const sound_in_t *in, float strength)
 {
     /* An easy shake gives a few knocks, a hard one as many as the dice can make. */
-    float const rate = knock_rate(in->dice) * (0.15f + 0.85f * in->energy);
+    float const rate = knock_rate(in->dice) * (0.1f + 0.9f * in->energy);
     uint32_t const now = now_ms();
 
     if (l_state != SOUND_ON || !in->rolling || in->parked || now - l_last_ms < (uint32_t)(600.0f / rate)

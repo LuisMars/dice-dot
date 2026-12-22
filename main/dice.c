@@ -106,7 +106,7 @@ void shake_spend(shake_t *s, uint32_t now_ms)
     s->last_ms = now_ms;
 }
 
-#define ENERGY_FULL_MG 6000.0f
+#define ENERGY_FULL_MG 5000.0f
 #define ENERGY_UP      0.6f     /* share of the way there, each sample */
 #define ENERGY_DOWN    0.08f
 
@@ -114,8 +114,7 @@ float shake_energy(const shake_t *s, float energy, const int32_t a_mg[3])
 {
     float dev = s->level ? length(a_mg[0] - s->g[0], a_mg[1] - s->g[1], a_mg[2] - s->g[2]) : 0.0f;
     float now = (dev - SHAKE_DEV_MG) / (ENERGY_FULL_MG - SHAKE_DEV_MG);
-    /* The root lifts easy shakes well up, and still leaves room above them. */
-    now = now < 0.0f ? 0.0f : now > 1.0f ? 1.0f : sqrtf(now);
+    now = now < 0.0f ? 0.0f : now > 1.0f ? 1.0f : now;
     return energy + (now > energy ? ENERGY_UP : ENERGY_DOWN) * (now - energy);
 }
 

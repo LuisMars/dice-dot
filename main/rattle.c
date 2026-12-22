@@ -105,9 +105,9 @@ void rattle_knock(rattle_t *r, float strength, float energy, uint8_t sides)
     energy = unit(energy);
     float loud = 0.65f * strength + 0.35f * energy;
     float hard = 0.6f * strength + 0.4f * energy;
-    /* A harder hit is the same knock: louder, barely brighter, no noisier or longer. */
+    /* A harder hit is the same knock: louder and brighter, but no noisier or longer. */
     float noisy = hard < SOFT ? hard : SOFT;
-    float bright = noisy + 0.2f * (hard - noisy);
+    float bright = noisy + 0.5f * (hard - noisy);
     float level = 2500.0f + 22000.0f * (loud < SOFT ? loud : SOFT);
     level += loud > SOFT ? 19000.0f * (loud - SOFT) : 0.0f;
 

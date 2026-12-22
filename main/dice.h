@@ -28,7 +28,7 @@ void shake_spend(shake_t *s, uint32_t now_ms);
 float shake_energy(const shake_t *s, float energy, const int32_t a_mg[3]);
 
 /* How far the tension has built `ms` into a roll: 0..1, full after BUILD_FULL_MS. */
-#define BUILD_FULL_MS   4000
+#define BUILD_FULL_MS   2000
 float roll_build(uint32_t ms);
 
 /* The fastest the dice may knock, a second. */
