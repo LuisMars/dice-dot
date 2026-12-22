@@ -67,12 +67,26 @@
 /* Even a gentle shake throws the dice hard, so the shake's energy sets how much
  * of a hit's speed is heard: this share at none, all of it at full. */
 #define HIT_SOFT_SHARE   0.3f
-#define TICK_GAIN_MIN    25      /* lower these if a tick ever keeps a shake going */
-#define TICK_GAIN_MAX    60
+/* At full gain the motor alone reads 0.5 g, as much as a shake: the IMU is not
+ * listened to while it runs and rings out. */
+#define BUZZ_TAIL_MS     25U
+
+/* Vibration grows with how hard the dice hit and with how long the roll lasts.
+ */
+#define TICK_GAIN_MIN    20
+#define TICK_GAIN_HIT    20      /* more for the hardest hit */
+#define TICK_GAIN_BUILD  40      /* more once the tension is full */
+#define TICK_GAIN_LOCK   60
+#define PULSE_SLOW_MS    600.0f  /* a pulse without a hit, early in a roll ... */
+#define PULSE_FAST_MS    110.0f  /* ... and at full tension */
+#define THUMP_GAIN_MIN   50
+#define THUMP_GAIN_BUILD 30
+#define THUMP_MS_MIN     60
+#define THUMP_MS_BUILD   60
 /* At most 256 samples at 12 kHz (21 ms) go to the chip whole at GO, so no
  * later feed can find its FIFO dry. */
 #define TICK_MS          20U
-#define TICK_GAP_MS      70U
+#define TICK_GAP_MS      110U    /* over half of it without the motor, to feel the hand */
 
 /* The LED: levels out of 255 of the colour. */
 #define LED_MS           1000U /* the flash for a best or worst roll */
@@ -132,6 +146,9 @@ typedef struct {
     roll_t         roll;
     uint8_t        values[DICE_MAX];
     uint32_t       roll_ms;  /* when the roll began */
+    uint32_t       began_ms; /* the same, but kept when the button takes over a shake */
+    uint32_t       buzz_end; /* until then the motor may be felt */
+    float          build;    /* the tension, 0..1; the landing uses what it reached */
     result_t       result;
     uint32_t       result_ms;
     uint32_t       input_ms; /* the last button or touch */
@@ -226,6 +243,13 @@ static void draw_init(DiceAO * const me)
     }
     KLOG_N(TAG, "drawing on cores %d (pinned %d) and %d",
            (int)core, (int)xTaskGetCoreID(NULL), (int)(1 - core));
+}
+
+static void buzz(DiceAO * const me, uint16_t ms, uint8_t gain)
+{
+    if (kode_sys_haptic_play_buzz(ms, gain) == KODE_OK) {
+        me->buzz_end = now_ms() + ms + BUZZ_TAIL_MS;
+    }
 }
 
 /* ---- What is on the glass ------------------------------------------------ */
@@ -598,7 +622,7 @@ static void lock_set(DiceAO * const me, bool locked)
         step_enable(me->plus, me->sel.count < DICE_MAX);
     }
     hint_show(me);
-    (void)kode_sys_haptic_play_buzz(TICK_MS, TICK_GAIN_MAX);
+    buzz(me, TICK_MS, TICK_GAIN_LOCK);
 }
 
 /* ---- Rolling -------------------------------------------------------------- */
@@ -628,6 +652,8 @@ static void roll_start(DiceAO * const me, roll_t roll)
     me->roll = roll;
     me->red.spoilt = true; /* red pressed before this cannot lock it */
     me->roll_ms = now_ms();
+    me->began_ms = me->roll_ms;
+    me->build = 0.0f;
     me->blue_up = false;
     me->push_ms = me->roll_ms;
     me->frame_us = esp_timer_get_time();
@@ -711,7 +737,8 @@ static void roll_done(DiceAO * const me)
                                       ? KUI_PALETTE_OK_GREEN : KUI_PALETTE_DANGER_RED), 0);
         lv_obj_set_hidden(me->ring, false);
     }
-    (void)kode_sys_haptic_play_buzz(80U, 80U);
+    buzz(me, (uint16_t)(THUMP_MS_MIN + THUMP_MS_BUILD * me->build),
+         (uint8_t)(THUMP_GAIN_MIN + THUMP_GAIN_BUILD * me->build));
     KLOG_N(TAG, "d%u x%u:%s total %u; draw avg %u max %u ms; frame avg %u max %u ms",
            DICE_SIDES[me->sel.type], me->sel.count, list, total,
            (unsigned)(me->draw_sum_us / me->frames / 1000U), (unsigned)(me->draw_max_us / 1000U),
@@ -723,6 +750,21 @@ static void roll_done(DiceAO * const me)
                me->worker != NULL ? (unsigned)uxTaskGetStackHighWaterMark(me->worker) : 0U,
                (unsigned)KQP_AO_STACK_BYTES);
     }
+}
+
+/* A tick for a hit, or a pulse when none came for a while: both stronger, and
+ * the pulse faster, the longer the roll has lasted. */
+static void haptic_tick(DiceAO * const me, bool hit, float firm)
+{
+    uint32_t const since = now_ms() - me->tick_ms;
+    float const pulse = PULSE_SLOW_MS + (PULSE_FAST_MS - PULSE_SLOW_MS) * me->build;
+
+    if (hit ? since < TICK_GAP_MS : (float)since < pulse) {
+        return;
+    }
+    buzz(me, TICK_MS, (uint8_t)(TICK_GAIN_MIN + TICK_GAIN_HIT * firm
+                               + TICK_GAIN_BUILD * me->build));
+    me->tick_ms = now_ms();
 }
 
 static void roll_frame(DiceAO * const me)
@@ -741,21 +783,20 @@ static void roll_frame(DiceAO * const me)
     bool const rest = motion_step(&l_motion, gap / 1000U);
     float const hit = motion_impact(&l_motion); /* read every frame, so none is left over */
 
-    if (rolling(me) && (hit > HIT_MIN_PXS)) {
-        float const over = (hit - HIT_MIN_PXS) / (HIT_FULL_PXS - HIT_MIN_PXS);
-        sound_in_t const in = sound_in(me);
-        float const share = (over < 1.0f ? over : 1.0f)
-                            * (HIT_SOFT_SHARE + (1.0f - HIT_SOFT_SHARE) * in.energy);
+    if (rolling(me)) {
+        float firm = 0.0f;
 
-        sound_hit(&in, share);
-        if (now_ms() - me->tick_ms >= TICK_GAP_MS) {
-            float const energy = roll_energy(me);
-            float const firm = share > energy ? share : energy;
-            int const gain = TICK_GAIN_MIN + (int)(firm * (TICK_GAIN_MAX - TICK_GAIN_MIN));
+        me->build = roll_build(now_ms() - me->began_ms);
+        if (hit > HIT_MIN_PXS) {
+            float const over = (hit - HIT_MIN_PXS) / (HIT_FULL_PXS - HIT_MIN_PXS);
+            sound_in_t const in = sound_in(me);
+            float const share = (over < 1.0f ? over : 1.0f)
+                                * (HIT_SOFT_SHARE + (1.0f - HIT_SOFT_SHARE) * in.energy);
 
-            (void)kode_sys_haptic_play_buzz(TICK_MS, (uint8_t)gain);
-            me->tick_ms = now_ms();
+            sound_hit(&in, share);
+            firm = share > in.energy ? share : in.energy;
         }
+        haptic_tick(me, hit > HIT_MIN_PXS, firm);
     }
     sound_update(me); /* the ring is short: top it up before a long draw */
     int64_t const drawing = esp_timer_get_time();
@@ -805,8 +846,16 @@ static void imu_answer(DiceAO * const me, kode_sys_imu_answer_t const * const a)
 
     me->imu_errors = 0U;
     me->sample_ms = now_ms();
-    (void)shake_feed(&me->shake, mg, me->sample_ms);
-    me->energy = shake_energy(&me->shake, me->energy, mg);
+    if ((int32_t)(me->buzz_end - me->sample_ms) > 0) {
+        /* The motor is running: as if lying still, so that it neither starts nor
+         * prolongs a shake, and one that is over still ends. */
+        int32_t const still[3] = { (int32_t)me->shake.g[0], (int32_t)me->shake.g[1], (int32_t)me->shake.g[2] };
+
+        (void)shake_feed(&me->shake, still, me->sample_ms);
+    } else {
+        (void)shake_feed(&me->shake, mg, me->sample_ms);
+        me->energy = shake_energy(&me->shake, me->energy, mg);
+    }
     /* Also a shake that began during a settle and goes on. */
     if ((me->roll == ROLL_REST) && !me->locked && shake_active(&me->shake)) {
         roll_start(me, ROLL_SHAKE);

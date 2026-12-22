@@ -147,7 +147,7 @@ static int ring(float strength, float energy)
     return longest;
 }
 
-/* A hard knock is the gentle one played louder: 6 to 8 dB, barely brighter, no longer. */
+/* A hard knock is the gentle one played louder: 8 to 11 dB, a little brighter, no longer. */
 static void test_dynamics(void)
 {
     double c0, r0, p0, c1, r1, p1;
@@ -155,8 +155,8 @@ static void test_dynamics(void)
     measure(0.9f, 0.9f, 6, &c1, &r1, &p1);
     printf("gentle/hard knock: centroid %.0f/%.0f Hz, rms %.0f/%.0f, peak %+.1f dB\n",
            c0, c1, r0, r1, 20 * log10(p1 / p0));
-    assert(p1 >= 2.0 * p0 && p1 <= 2.5 * p0);
-    assert(c1 > c0 && c1 <= 1.15 * c0);
+    assert(p1 >= 2.5 * p0 && p1 <= 3.5 * p0);
+    assert(c1 > c0 && c1 <= 1.2 * c0);
     assert(ring(0.9f, 0.9f) <= ring(0.26f, 0.2f) + MS(1));
     measure(0.2f, 0.5f, 6, &c0, &r0, &p0);
     measure(0.9f, 0.5f, 6, &c1, &r1, &p1);
@@ -412,7 +412,7 @@ static void shake(const char *path, int dice, float e0, float e1, int land)
     }
     printf("%d dice, energy %.1f..%.1f: %.1f knocks/s, peak %d\n",
            dice, e0, e1, knocks * (float)RATTLE_RATE_HZ / (stop - MS(50)), peak(a, total));
-    assert(peak(a, total) <= 18000);    /* shaking alone stays out of the limiter */
+    assert(peak(a, total) <= 26000);    /* shaking alone stays out of the limiter */
     write_wav(path, a, total);
 }
 

@@ -192,11 +192,17 @@ static void test_spent(void)
     assert(shake_run(&s, &now, 1000, 2500, 0) == 1 && shake_active(&s));
 }
 
+static void test_build(void)
+{
+    assert(roll_build(0) == 0 && roll_build(BUILD_FULL_MS) == 1 && roll_build(UINT32_MAX) == 1);
+    assert(fabsf(roll_build(BUILD_FULL_MS / 2) - 0.5f) < 1e-6f);
+}
+
 static void test_energy(void)
 {
     shake_t s;
     shake_init(&s);
-    int32_t still[3] = { 0, 0, 1000 }, edge[3] = { SHAKE_DEV_MG, 0, 1000 }, hard[3] = { 4000, 0, 1000 };
+    int32_t still[3] = { 0, 0, 1000 }, edge[3] = { SHAKE_DEV_MG, 0, 1000 }, hard[3] = { 6000, 0, 1000 };
     assert(shake_energy(&s, 0, hard) == 0);      /* gravity not learnt yet */
     shake_feed(&s, still, 0);
     assert(shake_energy(&s, 0, still) == 0 && shake_energy(&s, 0, edge) == 0);
@@ -207,12 +213,16 @@ static void test_energy(void)
     assert(e > 0.9f && e <= 1.0f);
     float down = shake_energy(&s, e, still);
     assert(down < e && down > 0.8f * e);
-    /* A 2 g shake is enough for the full sound. */
-    float firm = 0;
-    for (int i = 0; i < 20; i++) {
-        firm = shake_energy(&s, firm, (int32_t[3]){ 2000, 0, 1000 });
+    /* Easy, firm and hard shakes are clearly apart, and an easy one is not faint. */
+    float level[3];
+    for (int k = 0; k < 3; k++) {
+        static const int32_t PUSH_MG[3] = { 1000, 2500, 6000 };
+        level[k] = 0;
+        for (int i = 0; i < 20; i++) {
+            level[k] = shake_energy(&s, level[k], (int32_t[3]){ PUSH_MG[k], 0, 1000 });
+        }
     }
-    assert(firm > 0.99f);
+    assert(level[0] > 0.25f && level[1] > level[0] + 0.2f && level[2] > level[1] + 0.2f && level[2] > 0.99f);
 }
 
 /* The most knocks a second, asking every `step` ms. */
@@ -284,6 +294,7 @@ int main(void)
 {
     test_spent();
     test_energy();
+    test_build();
     for (uint32_t step = 1; step <= 20; step += 19) {
         test_knock_gate(1, 60, step, 5000);
         test_knock_gate(2, 35, step, 5000);

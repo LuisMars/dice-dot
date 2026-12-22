@@ -32,6 +32,7 @@ static int64_t      l_hold_us;       /* no writes before this */
 static bool         l_started;       /* the stream has had its first block */
 static int64_t      l_gap;           /* the longest between two pumps of an open stream, frames */
 static uint32_t     l_retry_ms;
+static uint32_t     l_last_ms;       /* the last knock */
 static uint32_t     l_next_ms;       /* the next light knock */
 static knock_gate_t l_gate;
 
@@ -54,12 +55,17 @@ void sound_init(uint32_t seed)
 /* Knocks sound only on an open stream: none wait to be heard late. */
 void sound_hit(const sound_in_t *in, float strength)
 {
-    if (l_state == SOUND_ON && in->rolling && !in->parked && knock_allow(&l_gate, in->dice, now_ms())) {
-        float const rate = knock_rate(in->dice) * (0.4f + 0.5f * in->energy);
+    /* An easy shake gives a few knocks, a hard one as many as the dice can make. */
+    float const rate = knock_rate(in->dice) * (0.15f + 0.85f * in->energy);
+    uint32_t const now = now_ms();
 
-        rattle_knock(&l_rattle, strength, in->energy, in->sides);
-        l_next_ms = now_ms() + (uint32_t)(1000.0f / rate * (0.6f + 0.8f * chance()));
+    if (l_state != SOUND_ON || !in->rolling || in->parked || now - l_last_ms < (uint32_t)(600.0f / rate)
+        || !knock_allow(&l_gate, in->dice, now)) {
+        return;
     }
+    rattle_knock(&l_rattle, strength, in->energy, in->sides);
+    l_last_ms = now;
+    l_next_ms = now + (uint32_t)(1000.0f / rate * (0.6f + 0.8f * chance()));
 }
 
 void sound_land(uint8_t dice)

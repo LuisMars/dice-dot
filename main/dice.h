@@ -27,6 +27,10 @@ void shake_spend(shake_t *s, uint32_t now_ms);
  * following `energy` fast up and slow down. Call after shake_feed, once a sample. */
 float shake_energy(const shake_t *s, float energy, const int32_t a_mg[3]);
 
+/* How far the tension has built `ms` into a roll: 0..1, full after BUILD_FULL_MS. */
+#define BUILD_FULL_MS   4000
+float roll_build(uint32_t ms);
+
 /* The fastest the dice may knock, a second. */
 uint32_t knock_rate(uint8_t dice);
 typedef struct { uint32_t last_ms, due_ms; } knock_gate_t;   /* zero to start */

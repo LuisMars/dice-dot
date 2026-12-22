@@ -12,7 +12,7 @@ A 3D dice roller for the [Kode Dot](https://kode.diy). Pick your dice, shake, an
 ## What it does
 
 - **Real dice.** d4, d6, d8, d10, d12 and d20, up to ten at once, drawn as solid 3D shapes on a tray, with the total underneath.
-- **Shake to roll.** The dice tumble, rattle and bounce for as long as you shake, and land when you stop. Harder shakes sound and move harder.
+- **Shake to roll.** The dice tumble, rattle and bounce for as long as you shake, and land when you stop. Harder shakes are louder and rattle more, and the vibration builds up the longer you go.
 - **Or touch them.** Tap the dice, or press the blue button, for a quick roll. Hold either and they keep rolling until you let go.
 - **Lock a result.** Press red and nothing changes it until you press red again, so you can pass the Dot around.
 - **Fair.** The chip's hardware random number generator picks every result, with each face equally likely. The tumbling is only for show.

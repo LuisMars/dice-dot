@@ -11,7 +11,7 @@
 #define SOFT        0.24f         /* up to here a knock is the gentle one, harder only adds a little */
 #define CROWD       16000.0f      /* how soon new knocks give way to ringing ones */
 #define CROWDED     9000.0f       /* ringing beyond this also cuts new knocks short */
-#define KNEE        18000.0f      /* soft limiter: linear below, */
+#define KNEE        25000.0f      /* soft limiter: linear below, */
 #define CEILING     29900.0f      /* never reaching this */
 
 static uint32_t next_random(rattle_t *r)
@@ -107,9 +107,9 @@ void rattle_knock(rattle_t *r, float strength, float energy, uint8_t sides)
     float hard = 0.6f * strength + 0.4f * energy;
     /* A harder hit is the same knock: louder, barely brighter, no noisier or longer. */
     float noisy = hard < SOFT ? hard : SOFT;
-    float bright = noisy + 0.1f * (hard - noisy);
+    float bright = noisy + 0.2f * (hard - noisy);
     float level = 2500.0f + 22000.0f * (loud < SOFT ? loud : SOFT);
-    level += loud > SOFT ? 12000.0f * (loud - SOFT) : 0.0f;
+    level += loud > SOFT ? 19000.0f * (loud - SOFT) : 0.0f;
 
     /* d20 lowest, d4 highest; 420..900 Hz with the variation. */
     int small = sides < 20 ? 20 - sides : 0;
