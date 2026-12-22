@@ -106,7 +106,7 @@ void shake_spend(shake_t *s, uint32_t now_ms)
     s->last_ms = now_ms;
 }
 
-#define ENERGY_FULL_MG 4000.0f
+#define ENERGY_FULL_MG 2000.0f /* an easy shake already gets the full sound */
 #define ENERGY_UP      0.6f     /* share of the way there, each sample */
 #define ENERGY_DOWN    0.08f
 

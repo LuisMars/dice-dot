@@ -207,6 +207,12 @@ static void test_energy(void)
     assert(e > 0.9f && e <= 1.0f);
     float down = shake_energy(&s, e, still);
     assert(down < e && down > 0.8f * e);
+    /* A 2 g shake is enough for the full sound. */
+    float firm = 0;
+    for (int i = 0; i < 20; i++) {
+        firm = shake_energy(&s, firm, (int32_t[3]){ 2000, 0, 1000 });
+    }
+    assert(firm > 0.99f);
 }
 
 /* The most knocks a second, asking every `step` ms. */

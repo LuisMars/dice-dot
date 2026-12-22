@@ -3,17 +3,17 @@
 A 3D dice roller for the [Kode Dot](https://kode.diy). Pick your dice, shake, and read the roll.
 
 <p align="center">
-  <img src="appdata/screenshots/1.png" alt="One d6 turning slowly, with the hint: Shake, or press blue" width="24%">
-  <img src="appdata/screenshots/2.png" alt="A d6 tumbling across the tray" width="24%">
-  <img src="appdata/screenshots/3.png" alt="A rolled d6 showing 2, with the hint: Red to lock" width="24%">
-  <img src="appdata/screenshots/4.png" alt="The same roll, locked" width="24%">
+  <img src="appdata/screenshots/1.png" alt="One d6 turning slowly, with the hint: Shake, tap or press blue" width="24%">
+  <img src="appdata/screenshots/2.png" alt="Ten blue d20 tumbling across the tray" width="24%">
+  <img src="appdata/screenshots/3.png" alt="Ten rolled d20 with their total" width="24%">
+  <img src="appdata/screenshots/4.png" alt="Three d12, locked" width="24%">
 </p>
 
 ## What it does
 
 - **Real dice.** d4, d6, d8, d10, d12 and d20, up to ten at once, drawn as solid 3D shapes on a tray, with the total underneath.
 - **Shake to roll.** The dice tumble, rattle and bounce for as long as you shake, and land when you stop. Harder shakes sound and move harder.
-- **Or hold the blue button.** They keep rolling until you let go. A quick tap is a quick roll.
+- **Or touch them.** Tap the dice, or press the blue button, for a quick roll. Hold either and they keep rolling until you let go.
 - **Lock a result.** Press red and nothing changes it until you press red again, so you can pass the Dot around.
 - **Fair.** The chip's hardware random number generator picks every result, with each face equally likely. The tumbling is only for show.
 
@@ -22,9 +22,9 @@ A 3D dice roller for the [Kode Dot](https://kode.diy). Pick your dice, shake, an
 | Control | What it does |
 |---|---|
 | Shake | Roll until you stop |
-| Blue button | Roll while held, land on release |
+| Blue button, or a finger on the dice | Roll while held, land on release |
 | Red button, short press | Lock or unlock the result |
-| D-pad up / down, or + / - | More or fewer dice |
+| D-pad up / down, or + / - (hold to repeat) | More or fewer dice |
 | D-pad left / right, or the arrows | Change the type of die |
 | Red + D-pad left, held for 2 seconds | Back to KodeOS |
 

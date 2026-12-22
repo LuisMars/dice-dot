@@ -38,8 +38,12 @@
 
 #define SCREEN_W         410
 #define SCREEN_H         502
+/* Touch targets are at least 7 mm on this 315 ppi glass, about 88 px. */
+#define ROUND_SIZE       88
+#define ROUND_X          84    /* from either side of the glass */
 #define TITLE_Y          44    /* centres of the title row and the bottom row */
 #define BOTTOM_Y         434
+#define LOCK_PRESSED     0xE59B00U /* a darker Bold Yellow */
 #define TIP_Y            481   /* the small line under the total */
 #define CANVAS_TOP       80
 #define GLASS_RADIUS     114
@@ -141,7 +145,8 @@ typedef struct {
     uint32_t       sample_ms;  /* the last good IMU sample */
 
     float          energy;     /* of the shake, 0..1 */
-    bool           blue_up;    /* a button roll's button has been let go */
+    bool           by_touch;   /* a finger on the dice holds the roll, not the blue button */
+    bool           blue_up;    /* whichever it is has been let go */
     uint32_t       push_ms;    /* its last random push */
     red_t          red;
     bool           locked;     /* nothing changes the result */
@@ -295,7 +300,7 @@ static void hint_show(DiceAO * const me)
     char const *text = "";
 
     if ((me->roll == ROLL_REST) && (me->result == RESULT_NONE)) {
-        text = me->imu_absent ? "Press #028AC2 blue#" : "Shake, or\npress #028AC2 blue#";
+        text = me->imu_absent ? "Tap or\npress #028AC2 blue#" : "Shake, tap\nor press #028AC2 blue#";
     }
     lv_label_set_text(me->hint, text);
 
@@ -314,6 +319,13 @@ static void result_clear(DiceAO * const me)
     lv_obj_set_hidden(me->ring, true);
 }
 
+/* At its limit a + or - is dimmed and no longer lights up when pressed. */
+static void step_enable(lv_obj_t * sign, bool on)
+{
+    lv_obj_set_style_opa_layered(sign, on ? LV_OPA_COVER : KUI_OPA_MUTED, 0); /* as one, or the strokes show where they cross */
+    lv_obj_set_style_bg_color(lv_obj_get_parent(sign), on ? KUI_COLOR_REST : KUI_COLOR_OFF, LV_STATE_PRESSED);
+}
+
 /* The chosen dice, showing their highest value and turning; no total. */
 static void dice_show(DiceAO * const me)
 {
@@ -324,8 +336,8 @@ static void dice_show(DiceAO * const me)
     motion_idle(&l_motion);
     me->redraw_full = true;
     lv_label_set_text_fmt(me->title, "%u d%u", me->sel.count, sides);
-    lv_obj_set_style_opa(me->minus, me->sel.count > 1 ? LV_OPA_COVER : KUI_OPA_MUTED, 0);
-    lv_obj_set_style_opa(me->plus, me->sel.count < DICE_MAX ? LV_OPA_COVER : KUI_OPA_MUTED, 0);
+    step_enable(me->minus, me->sel.count > 1);
+    step_enable(me->plus, me->sel.count < DICE_MAX);
     result_clear(me);
     hint_show(me);
     dice_draw(me);
@@ -353,6 +365,7 @@ static void plus_cb(lv_event_t * e)
 
     if (me->locked) {
         lock_set(me, false);
+        lv_indev_wait_release(lv_indev_active()); /* holding on must not add dice */
     } else {
         select_step(me, 1, 0);
     }
@@ -374,13 +387,29 @@ static lv_obj_t * label_new(lv_obj_t * parent, const lv_font_t * font)
     return label;
 }
 
+static void hold_press(DiceAO * const me, bool by_touch);
+
+/* Touching the dice rolls them until the finger lifts. */
+static void dice_cb(lv_event_t * e)
+{
+    DiceAO * const me = lv_event_get_user_data(e);
+
+    if (!me->locked) {
+        hold_press(me, true);
+    }
+}
+
 /* A chevron beside the title, in a touch area larger than itself. */
 static lv_obj_t * chevron_new(DiceAO * const me, int32_t x, const lv_image_dsc_t * glyph, lv_event_cb_t cb)
 {
     lv_obj_t * const area = lv_obj_create(lv_screen_active());
 
     lv_obj_remove_style_all(area);
-    lv_obj_set_size(area, 72, 64);
+    lv_obj_set_size(area, 72, 72);
+    lv_obj_set_ext_click_area(area, 10);
+    lv_obj_set_style_radius(area, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(area, KUI_COLOR_OFF, 0);
+    lv_obj_set_style_bg_opa(area, LV_OPA_COVER, LV_STATE_PRESSED);
     place(area, x, TITLE_Y);
     lv_obj_add_event_cb(area, cb, LV_EVENT_CLICKED, me);
 
@@ -413,23 +442,27 @@ static lv_obj_t * round_new(DiceAO * const me, int32_t x, bool plus, lv_event_cb
     lv_obj_t * const button = lv_button_create(lv_screen_active());
 
     lv_obj_remove_style_all(button);
-    lv_obj_set_size(button, 72, 72);
+    lv_obj_set_size(button, ROUND_SIZE, ROUND_SIZE);
+    lv_obj_set_ext_click_area(button, 8);
     lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(button, KUI_COLOR_OFF, 0);
     lv_obj_set_style_bg_color(button, KUI_COLOR_REST, LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
     place(button, x, BOTTOM_Y);
-    lv_obj_add_event_cb(button, cb, LV_EVENT_CLICKED, me);
+    /* A tap is one step; holding repeats. */
+    lv_obj_add_event_cb(button, cb, LV_EVENT_SHORT_CLICKED, me);
+    lv_obj_add_event_cb(button, cb, LV_EVENT_LONG_PRESSED, me);
+    lv_obj_add_event_cb(button, cb, LV_EVENT_LONG_PRESSED_REPEAT, me);
 
     lv_obj_t * const sign = lv_obj_create(button);
 
     lv_obj_remove_style_all(sign);
-    lv_obj_set_size(sign, 30, 30);
+    lv_obj_set_size(sign, 34, 34);
     lv_obj_set_clickable(sign, false);
     lv_obj_center(sign);
-    stroke_new(sign, 30, 6);
+    stroke_new(sign, 34, 6);
     if (plus) {
-        stroke_new(sign, 6, 30);
+        stroke_new(sign, 6, 34);
     }
     return sign;
 }
@@ -444,8 +477,6 @@ static void ui_build(DiceAO * const me)
 
     me->title = label_new(scr, &kui_font_heading);
     place(me->title, SCREEN_W / 2, TITLE_Y);
-    me->prev = chevron_new(me, 100, &kui_glyph_chev_l_30, prev_cb);
-    me->next = chevron_new(me, SCREEN_W - 100, &kui_glyph_chev_r_30, next_cb);
 
     me->pic = kscreen_pic_create(MOTION_W, MOTION_H);
     if (me->pic != NULL) {
@@ -454,12 +485,16 @@ static void ui_build(DiceAO * const me)
     if (me->canvas != NULL) {
         lv_canvas_set_draw_buf(me->canvas, &me->pic->buf);
         lv_obj_align(me->canvas, LV_ALIGN_TOP_MID, 0, CANVAS_TOP);
+        lv_obj_set_clickable(me->canvas, true);
+        lv_obj_add_event_cb(me->canvas, dice_cb, LV_EVENT_PRESSED, me);
     } else {
         KLOG_E(TAG, "no canvas; rolling shows the total only");
     }
 
-    me->minus = round_new(me, 92, false, minus_cb);
-    me->plus = round_new(me, SCREEN_W - 92, true, plus_cb);
+    me->prev = chevron_new(me, 100, &kui_glyph_chev_l_30, prev_cb);
+    me->next = chevron_new(me, SCREEN_W - 100, &kui_glyph_chev_r_30, next_cb);
+    me->minus = round_new(me, ROUND_X, false, minus_cb);
+    me->plus = round_new(me, SCREEN_W - ROUND_X, true, plus_cb);
     me->padlock = lv_image_create(lv_obj_get_parent(me->plus));
     lv_image_set_src(me->padlock, &kui_glyph_lock_30);
     lv_obj_set_style_image_recolor(me->padlock, KUI_COLOR_ON_ACCENT, 0);
@@ -557,8 +592,11 @@ static void lock_set(DiceAO * const me, bool locked)
     lv_obj_set_hidden(me->plus, locked);
     lv_obj_set_hidden(me->padlock, !locked);
     lv_obj_set_style_bg_color(button, locked ? lv_color_hex(KUI_PALETTE_BOLD_YELLOW) : KUI_COLOR_OFF, 0);
-    lv_obj_set_style_bg_color(button, locked ? lv_color_hex(KUI_PALETTE_BOLD_YELLOW) : KUI_COLOR_REST,
-                              LV_STATE_PRESSED);
+    if (locked) {
+        lv_obj_set_style_bg_color(button, lv_color_hex(LOCK_PRESSED), LV_STATE_PRESSED);
+    } else {
+        step_enable(me->plus, me->sel.count < DICE_MAX);
+    }
     hint_show(me);
     (void)kode_sys_haptic_play_buzz(TICK_MS, TICK_GAIN_MAX);
 }
@@ -614,8 +652,9 @@ static void roll_settle(DiceAO * const me)
 }
 
 /* Blue went down: a new roll, or the shake's roll becomes the button's. */
-static void blue_press(DiceAO * const me)
+static void hold_press(DiceAO * const me, bool by_touch)
 {
+    me->by_touch = by_touch;
     if (!rolling(me)) {
         roll_start(me, ROLL_BUTTON);
         return;
@@ -631,7 +670,7 @@ static void blue_press(DiceAO * const me)
 /* A frame of a button roll: land once let go, push the dice while held. */
 static void held_frame(DiceAO * const me)
 {
-    if ((kode_sys_button_read_mask() & (1U << KODE_SYS_BUTTON_TOP)) == 0U) {
+    if (me->by_touch ? !me->screen.pressed : (kode_sys_button_read_mask() & (1U << KODE_SYS_BUTTON_TOP)) == 0U) {
         me->blue_up = true; /* also when the release event was lost */
     }
     if (me->blue_up) {
@@ -912,7 +951,7 @@ static QState DiceAO_drawing(DiceAO * const me, QEvt const * const e)
             if (lock && (me->roll == ROLL_REST) && (me->result != RESULT_NONE)) {
                 lock_set(me, !me->locked);
             }
-            if ((be->id == KODE_SYS_BUTTON_TOP) && !be->pressed) {
+            if ((be->id == KODE_SYS_BUTTON_TOP) && !be->pressed && !me->by_touch) {
                 me->blue_up = true; /* the next frame lands the roll */
             }
             if (!be->pressed || me->locked) {
@@ -923,7 +962,7 @@ static QState DiceAO_drawing(DiceAO * const me, QEvt const * const e)
                 case KODE_SYS_BUTTON_DOWN:  select_step(me, -1, 0); break;
                 case KODE_SYS_BUTTON_LEFT:  select_step(me, 0, -1); break;
                 case KODE_SYS_BUTTON_RIGHT: select_step(me, 0, 1); break;
-                case KODE_SYS_BUTTON_TOP:   blue_press(me); break;
+                case KODE_SYS_BUTTON_TOP:   hold_press(me, false); break;
                 default: break;
             }
             return Q_HANDLED();
