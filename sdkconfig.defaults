@@ -1,0 +1,38 @@
+# This app's own settings. Everything about the board - flash, PSRAM, cache,
+# the console - arrives from kbsp's sdkconfig.board, which CMakeLists.txt
+# fetches and reads first. Do not copy any of it here.
+
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="managed_components/kodediy__kbsp/partitions.csv"
+
+# The role AO_Boot plays, and the safety property the slot model rests on:
+# this firmware never writes otadata, so any reset returns to kodeOS.
+CONFIG_KODEOS_BOOT_ROLE_APP=y
+
+# The console over the USB-C cable: somewhere to watch the app from on the
+# bench.
+CONFIG_KODEOS_CONSOLE=y
+
+# No radio until the app needs one: it is the most expensive thing an app can
+# bring up for nothing. To turn the network on, delete the three lines below.
+CONFIG_KODEOS_RADIO=n
+
+# Turning AO_Radio off is not enough to keep esp-hosted out: kdrv depends on
+# esp_wifi_remote, whose presence makes ESP_HOSTED_ENABLED default to y, and
+# the component then installs a constructor that claims the SDMMC controller
+# before app_main. KODEOS_RADIO selects the symbol; Kconfig cannot express
+# "deselect", so a firmware that wants no radio says the opposite out loud.
+CONFIG_ESP_HOSTED_ENABLED=n
+
+# No radio, so no BLE host: the board file turns the NimBLE lines on.
+CONFIG_BT_ENABLED=n
+
+# The SDK's own log lines are compiled in at every level, and most of them are
+# INFO: a shipped app that will never print them can compile them away, which
+# is well over a hundred kB of format strings.
+# CONFIG_KLOG_MAXIMUM_LEVEL_WARN=y
+
+# The 3D dice are drawn by the CPU and are slow at the default -Og.
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+
+# `screenshot` on the console: how the screen is checked from the bench.
+CONFIG_KODEOS_SCREENSHOT=y
